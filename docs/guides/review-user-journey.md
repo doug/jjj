@@ -16,6 +16,13 @@ Alice is implementing a feature to add user authentication. She wants Bob to rev
 Both Alice and Bob have:
 - A clone of the same repository with jj and jjj initialized
 - Their git identity configured (`git config user.name`)
+- A shared remote (`origin`) that both clones push to and fetch from
+
+One rule runs through the whole walkthrough: **nothing syncs itself**. Every
+jjj command writes to the `jjj` bookmark in your own clone and stops there.
+The other person sees your critique, reply or sign-off only after you run
+`jjj push` and they run `jjj fetch`. `jjj sync` does both in one command, so
+the habit is: sync after you write, sync before you read.
 
 ## Step 1: Alice Creates the Problem
 
@@ -50,12 +57,33 @@ ID       STATUS       SEVERITY   SOLUTION   TITLE
 01958b   open         low        01958a     Awaiting review from @bob
 ```
 
+Nothing has left Alice's clone yet. She publishes the problem, the solution and
+the review request:
+
+```bash
+$ jjj sync
+Fetching from origin...
+Fetched from origin.
+  No jjj bookmark on the remote yet.
+Validating metadata...
+  ✓ All checks passed
+Pushing jjj...
+Pushed to origin.
+```
+
 ## Step 3: Bob Checks His Review Queue
 
-Bob runs `jjj status` to see what needs his attention.
+Bob pulls in Alice's changes, then runs `jjj status` to see what needs his attention.
 
 ```bash
 # Bob's terminal
+$ jjj sync
+Fetching from origin...
+Fetched from origin.
+  1 solution(s) added/updated
+  1 critique(s) added/updated
+...
+
 $ jjj status
 Next actions:
 
@@ -95,12 +123,19 @@ Created critique 01958c: Token expiration is too long on solution 01958a
 
 Bob keeps his review critique open because he's not done reviewing yet - he wants to see the fix before signing off.
 
+He pushes the critique so Alice can see it:
+
+```bash
+$ jjj sync
+```
+
 ## Step 5: Alice Sees the Critique and Responds
 
-Alice checks her status:
+Alice syncs to pick up Bob's critique, then checks her status:
 
 ```bash
 # Alice's terminal
+$ jjj sync
 $ jjj status
 Next actions:
 
@@ -132,14 +167,20 @@ Alice fixes the code and marks the critique as addressed:
 # Alice fixes the token expiration in her code, then:
 $ jjj critique address "expiration"
 Critique 01958c marked as addressed
+
+$ jjj sync
 ```
+
+The code fix travels on Alice's normal jj bookmark; the `jjj sync` carries the
+addressed critique. Bob needs both.
 
 ## Step 6: Bob Verifies the Fix
 
-Bob's status now shows he needs to verify Alice's fix:
+After syncing, Bob's status shows he needs to verify Alice's fix:
 
 ```bash
 # Bob's terminal
+$ jjj sync
 $ jjj status
 Next actions:
 
@@ -168,16 +209,20 @@ Bob is now satisfied with the solution. He signs off with LGTM:
 # Bob's terminal
 $ jjj solution lgtm "JWT"
 Review sign-off recorded for @bob
+
+$ jjj sync
 ```
 
-The `lgtm` command addresses Bob's review critique, recording his approval.
+The `lgtm` command addresses Bob's review critique, recording his approval. The
+sync publishes it.
 
 ## Step 8: Alice Approves the Solution
 
-Alice checks her status:
+Alice syncs to receive Bob's sign-off, then checks her status:
 
 ```bash
 # Alice's terminal
+$ jjj sync
 $ jjj status
 Next actions:
 
@@ -196,6 +241,8 @@ $ jjj solution approve "JWT"
 Solution 01958a approved
 Solution approved. Mark problem 01957d as solved? [y/N] y
 Problem 01957d marked as solved
+
+$ jjj sync
 ```
 
 ## Summary: The Complete Flow
@@ -206,20 +253,40 @@ Alice                              Bob
 1. problem new "Auth"
 2. solution new --reviewer bob
    → creates solution, review req
-                                   3. status → sees review request
-                                   4. critique new "JWT" "Issue"
+3. sync ─────────────────────────▶
+                                   4. sync
+                                   5. status → sees review request
+                                   6. critique new "JWT" "Issue"
                                       → creates critique
-5. status → sees critiques
-6. (fixes code)
-7. critique address "Issue"
-                                   8. status → verify fix
-                                   9. (checks fix is good)
-                                   10. solution lgtm "JWT" (sign-off)
-11. status → ready
-12. solution approve "JWT"
+                                   7. sync
+8. sync ◀─────────────────────────
+9. status → sees critiques
+10. (fixes code)
+11. critique address "Issue"
+12. sync ────────────────────────▶
+                                   13. sync
+                                   14. status → verify fix
+                                   15. (checks fix is good)
+                                   16. solution lgtm "JWT" (sign-off)
+                                   17. sync
+18. sync ◀────────────────────────
+19. status → ready
+20. solution approve "JWT"
+21. sync
 ```
 
+Every arrow is a `jjj sync` on both sides. Skip one and the other person's
+`jjj status` shows nothing new.
+
 ## Key Concepts
+
+### Nothing Syncs Itself
+
+jjj has no server. Metadata lives in the `jjj` bookmark of each clone, and no
+command pushes it for you. `jjj push` sends your bookmark to the remote,
+`jjj fetch` merges the remote's into yours, and `jjj sync` does both. The
+`auto_push` setting in `config.toml` is about GitHub issues and pull requests,
+not about this bookmark.
 
 ### Review Requests are Critiques
 
