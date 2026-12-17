@@ -24,6 +24,44 @@ fn current_user(store: &MetadataStore) -> String {
 
 // ── Solution operations ────────────────────────────────────────────
 
+/// Attach a jj change to a solution.
+///
+/// Unless `force` is set, the change must exist in the repository and must not
+/// already be attached to a different solution. Shared by `jjj solution attach`
+/// and the TUI's `@` key so both validate the same way.
+pub fn attach_change(
+    store: &MetadataStore,
+    solution_id: &str,
+    change_id: &str,
+    force: bool,
+) -> Result<()> {
+    if !force {
+        if !store.jj_client.change_exists(change_id)? {
+            return Err(JjjError::Validation(format!(
+                "Change '{}' not found in repository. Use --force to skip validation.",
+                change_id
+            )));
+        }
+        for other in store.list_solutions()? {
+            if other.id != solution_id && other.change_ids.contains(&change_id.to_string()) {
+                return Err(JjjError::Validation(format!(
+                    "Change '{}' is already attached to solution {}. Use --force to attach anyway.",
+                    change_id, other.id
+                )));
+            }
+        }
+    }
+
+    store.with_metadata(
+        &format!("Attach change {} to solution {}", change_id, solution_id),
+        || {
+            let mut solution = store.load_solution(solution_id)?;
+            solution.attach_change(change_id.to_string());
+            store.save_solution(&solution)
+        },
+    )
+}
+
 /// Approve a solution: check critiques, validate state, emit events,
 /// auto-solve parent problem, and fire automation.
 ///

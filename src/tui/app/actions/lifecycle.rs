@@ -26,6 +26,25 @@ impl App {
         Ok(())
     }
 
+    /// `@`: attach the working-copy change to the selected solution — the TUI
+    /// counterpart of `jjj solution attach`, so linking a change no longer
+    /// means leaving the board.
+    pub(in crate::tui::app) fn handle_action_at(&mut self) -> Result<()> {
+        let Some((id, EntityType::Solution)) = self.get_selected_entity() else {
+            return Ok(());
+        };
+        let change_id = match self.store.jj_client.current_change_id() {
+            Ok(change_id) => change_id,
+            Err(e) => {
+                self.show_flash(&format!("Error: {}", e));
+                return Ok(());
+            }
+        };
+        self.dispatch_domain(&id, &format!("attached {}", change_id), |store| {
+            crate::domain::attach_change(store, &id, &change_id, false)
+        })
+    }
+
     pub(in crate::tui::app) fn handle_action_d(&mut self) -> Result<()> {
         use crate::models::{MilestoneStatus, ProblemStatus};
         use crate::tui::tree::TreeNode;

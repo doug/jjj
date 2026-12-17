@@ -498,3 +498,79 @@ fn ctrl_c_quits_even_while_typing_in_a_prompt() {
         "Ctrl+C is the escape hatch and must work from input mode too"
     );
 }
+
+// =============================================================================
+// Solution actions
+// =============================================================================
+
+/// Move the tree cursor onto the named row, expanding nodes on the way so
+/// solutions nested under problems become reachable.
+fn select_row(tui: &mut Tui, title: &str) {
+    for _ in 0..60 {
+        if tui.app.selected_title() == Some(title) {
+            return;
+        }
+        tui.key(KeyCode::Char('l'));
+        if tui.app.selected_title() == Some(title) {
+            return;
+        }
+        tui.key(KeyCode::Char('j'));
+    }
+    panic!("never reached {title} in the tree");
+}
+
+fn attached_changes(tui: &Tui, title: &str) -> Vec<String> {
+    tui.app
+        .data
+        .solutions
+        .iter()
+        .find(|s| s.title == title)
+        .map(|s| s.change_ids.clone())
+        .expect("solution present")
+}
+
+#[test]
+fn at_attaches_the_working_copy_change_to_the_selected_solution() {
+    if !jj_available() {
+        return;
+    }
+    let repo = setup_test_repo();
+    run_jjj_success(repo.path(), &["problem", "new", "Auth", "--force"]);
+    run_jjj_success(
+        repo.path(),
+        &["solution", "new", "JWT", "--problem", "Auth", "--force"],
+    );
+    // `solution new` attached the change it created; move onto a fresh one so
+    // there is something new to attach from the board.
+    let status = std::process::Command::new("jj")
+        .args(["new"])
+        .current_dir(repo.path())
+        .status()
+        .expect("jj new");
+    assert!(status.success());
+
+    let mut tui = Tui::open(repo.path());
+    let before = attached_changes(&tui, "JWT");
+    assert_eq!(before.len(), 1);
+
+    // `@` is a solution action: on a problem it does nothing.
+    select_row(&mut tui, "Auth");
+    tui.key(KeyCode::Char('@'));
+    assert_eq!(attached_changes(&tui, "JWT"), before);
+
+    select_row(&mut tui, "JWT");
+    tui.key(KeyCode::Char('@'));
+
+    let after = attached_changes(&tui, "JWT");
+    assert_eq!(after.len(), 2, "working-copy change should be attached");
+    assert_eq!(after[0], before[0]);
+    assert_ne!(after[1], before[0]);
+    assert!(
+        tui.screen().contains("attached"),
+        "flash confirms the attach"
+    );
+
+    // The CLI reads the same metadata back.
+    let shown = run_jjj_success(repo.path(), &["solution", "show", "JWT"]);
+    assert!(shown.contains("## Changes (2)"), "{shown}");
+}

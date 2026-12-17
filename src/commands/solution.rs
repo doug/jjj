@@ -590,44 +590,11 @@ fn edit_solution(
 }
 
 fn attach_change(ctx: &CommandContext, solution_input: String, force: bool) -> Result<()> {
-    let store = &ctx.store;
     let solution_id = ctx.resolve_solution(&solution_input)?;
-
-    let jj_client = ctx.jj();
-
-    let change_id = jj_client.current_change_id()?;
-
-    // Validate change exists in jj
-    if !force {
-        if !jj_client.change_exists(&change_id)? {
-            return Err(crate::error::JjjError::Validation(format!(
-                "Change '{}' not found in repository. Use --force to skip validation.",
-                change_id
-            )));
-        }
-
-        // Check no other solution already has this change attached
-        let all_solutions = store.list_solutions()?;
-        for other in &all_solutions {
-            if other.id != solution_id && other.change_ids.contains(&change_id) {
-                return Err(crate::error::JjjError::Validation(format!(
-                    "Change '{}' is already attached to solution {}. Use --force to attach anyway.",
-                    change_id, other.id
-                )));
-            }
-        }
-    }
-
-    store.with_metadata(
-        &format!("Attach change {} to solution {}", change_id, solution_id),
-        || {
-            let mut solution = store.load_solution(&solution_id)?;
-            solution.attach_change(change_id.clone());
-            store.save_solution(&solution)?;
-            println!("Attached change {} to solution {}", change_id, solution_id);
-            Ok(())
-        },
-    )
+    let change_id = ctx.jj().current_change_id()?;
+    crate::domain::attach_change(&ctx.store, &solution_id, &change_id, force)?;
+    println!("Attached change {} to solution {}", change_id, solution_id);
+    Ok(())
 }
 
 fn detach_change(

@@ -671,6 +671,7 @@ fn get_context_actions(app: &App) -> Vec<Line<'static>> {
             lines.push(Line::from("    d       Withdraw"));
             lines.push(Line::from("    A       Assign to me"));
             lines.push(Line::from("    g       Go to change"));
+            lines.push(Line::from("    @       Attach working-copy change"));
             lines.push(Line::from("    e       Edit title"));
             lines.push(Line::from("    t       Edit tags"));
             lines.push(Line::from("    E       Edit in $EDITOR"));

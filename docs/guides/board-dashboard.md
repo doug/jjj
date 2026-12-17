@@ -59,6 +59,7 @@ Milestones
 | `a` | Approve solution / Address critique |
 | `r` | Withdraw solution |
 | `u` | Submit solution for review |
+| `@` | Attach the working-copy change to the selected solution |
 | `d` | Dismiss critique |
 | `v` | Validate critique |
 | `o` | Reopen problem |

@@ -549,6 +549,7 @@ impl App {
             KeyCode::Char('/') => self.start_search(),
             KeyCode::Char('R') => self.toggle_related_panel(),
             KeyCode::Char('g') => self.goto_change()?,
+            KeyCode::Char('@') => self.handle_action_at()?,
             KeyCode::Char('G') => self.jump_to_next_action(false),
             KeyCode::Char('E') => self.open_in_editor()?,
             KeyCode::Char('x') => self.start_delete()?,

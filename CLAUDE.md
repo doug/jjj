@@ -176,6 +176,7 @@ TUI (src/tui/)               # Ratatui-based interactive UI
 - `Space`: toggle selection (`✓`), `Ctrl+A`: select all
 - `n`: new item, `e`: edit title, `E`: open in editor
 - `a/d/s/o/u/v`: entity actions (approve, dismiss, solve, etc.)
+- `@`: attach the working-copy change to the selected solution (`jjj solution attach`)
 - `c`: cycle RAG confidence
 
 ### Events, Insights, and Timeline
