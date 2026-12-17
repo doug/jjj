@@ -1,4 +1,5 @@
 use crate::error::{JjjError, Result};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -528,12 +529,32 @@ impl JjClient {
 
 /// Find an executable by name on the system PATH using stdlib only.
 pub fn find_executable(name: &str) -> Option<PathBuf> {
-    std::env::var_os("PATH")
-        .map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|dir| dir.join(name))
-        .find(|path| path.is_file())
+    let paths = std::env::var_os("PATH")?;
+    // Windows binaries carry a suffix (`jj.exe`), so the bare name never
+    // matches there. `PATHEXT` lists the suffixes the shell itself tries.
+    let pathext = cfg!(windows)
+        .then(|| std::env::var_os("PATHEXT").unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into()));
+    find_executable_in(name, &paths, pathext.as_deref())
+}
+
+/// The search half of [`find_executable`], taking `PATH` and `PATHEXT` as
+/// arguments so the Windows suffix handling can be tested on any host.
+fn find_executable_in(name: &str, paths: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf> {
+    let suffixes: Vec<String> = pathext
+        .map(|ext| {
+            ext.to_string_lossy()
+                .split(';')
+                .filter(|e| !e.is_empty())
+                .map(str::to_ascii_lowercase)
+                .collect()
+        })
+        .unwrap_or_default();
+    std::env::split_paths(paths).find_map(|dir| {
+        std::iter::once(name.to_owned())
+            .chain(suffixes.iter().map(|ext| format!("{name}{ext}")))
+            .map(|file| dir.join(file))
+            .find(|path| path.is_file())
+    })
 }
 
 /// Parse `(major, minor)` from `jj version` output.
@@ -553,6 +574,29 @@ fn jj_version(jj_path: &Path) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn find_executable_tries_pathext_suffixes() {
+        // Issue #10: on Windows the binary is `jj.exe`, and joining the bare
+        // name onto each PATH entry found nothing, so jjj reported jj missing
+        // while `where jj` printed its path.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("jj.exe"), b"").unwrap();
+        let paths = std::env::join_paths([dir.path()]).unwrap();
+
+        assert_eq!(find_executable_in("jj", &paths, None), None);
+        assert_eq!(
+            find_executable_in("jj", &paths, Some(OsStr::new(".COM;.EXE;.BAT"))),
+            Some(dir.path().join("jj.exe"))
+        );
+
+        // A bare name still wins when it exists, as on Unix.
+        std::fs::write(dir.path().join("jj"), b"").unwrap();
+        assert_eq!(
+            find_executable_in("jj", &paths, Some(OsStr::new(".EXE"))),
+            Some(dir.path().join("jj"))
+        );
+    }
 
     #[test]
     fn test_jj_detection() {
